@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🎆 BlockBlast Plus 🌸✨ - ไอเทมตกเพิ่มความหรรษา</title>
+  <style>
+    :root{
+      --bg1:#fff0f6;
+      --bg2:#e6f7ff;
+      --accent:#ff66b2;
+      --muted:#555;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-family:"Segoe UI",Roboto,Arial;
+      background:linear-gradient(180deg,var(--bg1),var(--bg2));
+      color:var(--muted);
+    }
+    .game-wrap{
+      width:820px;
+      max-width:95vw;
+      background:rgba(255,255,255,0.92);
+      border-radius:16px;
+      padding:18px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.08);
+      text-align:center;
+      position:relative;
+    }
+    h1{
+      margin:6px 0 12px;
+      color:var(--accent);
+      font-size:1.4rem;
+    }
+    #hud{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      margin-bottom:8px;
+    }
+    .info{
+      background:linear-gradient(90deg,#fff,#fff8);
+      padding:8px 12px;
+      border-radius:12px;
+      font-weight:600;
+      color:#444;
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    #canvas-wrap{
+      display:flex;
+      justify-content:center;
+      position:relative;
+    }
+    canvas{
+      background:linear-gradient(180deg,#ffffff,#fffefc);
+      border-radius:12px;
+      box-shadow:inset 0 0 0 6px rgba(255,255,255,0.6), 0 6px 18px rgba(0,0,0,0.06);
+    }
+    .controls{
+      margin-top:12px;
+      display:flex;
+      justify-content:center;
+      gap:10px;
+    }
+    button{
+      background:var(--accent);
+      color:white;
+      border:none;
+      padding:10px 14px;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:700;
+    }
+    button.secondary{
+      background:#66ccff;
+    }
+    .small{
+      font-size:0.9rem;
+      padding:8px 10px;
+      border-radius:8px;
+    }
+    .note{
+      margin-top:8px;
+      font-size:0.9rem;
+      color:#666;
+    }
+    /* powerup badge */
+    .power-badge{
+      position:absolute;
+      right:14px;
+      top:14px;
+      background:rgba(255,255,255,0.9);
+      padding:8px 10px;
+      border-radius:12px;
+      box-shadow:0 6px 18px rgba(0,0,0,0.06);
+      font-weight:700;
+    }
+    .pickup-emoji{
+      position:absolute;
+      pointer-events:none;
+      font-size:28px;
+      animation: floatUp 900ms ease-out forwards;
+    }
+    @keyframes floatUp{
+      from{transform:translateY(0);opacity:1}
+      to{transform:translateY(-60px);opacity:0}
+    }
+    @media (max-width:520px){
+      .game-wrap{padding:12px}
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrap" role="application" aria-label="BlockBlast Plus game">
+    <h1>🎆 BlockBlast Plus 🌸✨</h1>
+    <div id="hud">
+      <div class="info">💎 คะแนน: <span id="score">0</span></div>
+      <div class="info">❤️ ชีวิต: <span id="lives">3</span></div>
+      <div class="info">🧩 ชั้น: <span id="level">1</span></div>
+    </div>
+
+    <div class="power-badge">Active: <span id="activePower">—</span></div>
+
+    <div id="canvas-wrap">
+      <canvas id="game" width="760" height="420" aria-label="Game canvas"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">▶️ เริ่มเกม</button>
+      <button id="pauseBtn" class="secondary small">⏸️ หยุดชั่วคราว</button>
+      <button id="restartBtn" class="small">🔄 เล่นใหม่</button>
+    </div>
+    <div class="note">เลื่อนเมาส์เพื่อควบคุมแป้น • คลิกหรือกด Space เพื่อปล่อยลูกบอล • เก็บไอเทมที่ตกลงมาเพื่อรับพลัง!</div>
+  </div>
+
+  <!-- sounds -->
+  <audio id="hitSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_f40d20bb2.mp3"></audio>
+  <audio id="breakSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_ef1c5e7d1c.mp3"></audio>
+  <audio id="powerSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_26dc1656e3.mp3"></audio>
+  <audio id="pickupSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_202c2f3b15.mp3"></audio>
+  <audio id="gameOverSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_2cce4a74a3.mp3"></audio>
+
+  <script>
+    // BlockBlast Plus with visible power-ups
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const activePowerEl = document.getElementById('activePower');
+
+    const hitSound = document.getElementById('hitSound');
+    const breakSound = document.getElementById('breakSound');
+    const powerSound = document.getElementById('powerSound');
+    const pickupSound = document.getElementById('pickupSound');
+    const gameOverSound = document.getElementById('gameOverSound');
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    let paddle = { w: 100, h: 14, x: (W-100)/2, y: H-36 };
+    let ball = { x: W/2, y: H-46, r: 8, vx: 0, vy: 0, stuck: true, fire:false };
+    let bricks = [];
+    let powerups = []; // falling items
+    let active = null; // active power-up {type, expiresAt}
+    let rows = 4;
+    let cols = 9;
+    let brickW = Math.floor((W - 40) / cols);
+    let score = 0;
+    let lives = 3;
+    let level = 1;
+    let running = false;
+    let paused = false;
+    let particles = [];
+
+    const colors = ['#ffb6c1','#b3e0ff','#baffc9','#ffd6a5','#ffccf9','#ffffba'];
+
+    const powerTypes = [
+      {type:'expand', emoji:'🍀', label:'Expand'},
+      {type:'slow', emoji:'💫', label:'Slow'},
+      {type:'fire', emoji:'🔥', label:'Fireball'},
+      {type:'life', emoji:'💖', label:'ExtraLife'},
+      {type:'bonus', emoji:'🌟', label:'Bonus'}
+    ];
+
+    function makeLevel(l){
+      bricks = [];
+      powerups = [];
+      const extraRows = Math.min(4, Math.floor((l-1)/2));
+      const r = rows + extraRows;
+      for(let row=0;row<r;row++){
+        for(let col=0;col<cols;col++){
+          const x = 20 + col*brickW;
+          const y = 40 + row*26;
+          const hits = 1 + Math.floor(Math.random()*Math.min(1 + Math.floor(l/3),3));
+          bricks.push({x,y,w:brickW-6,h:20,alive:true,color:colors[row%colors.length],hits});
+        }
+      }
+      // increase base ball speed slightly per level
+      baseSpeed = 4 + (l-1)*0.6;
+    }
+
+    let baseSpeed = 4;
+
+    function resetBall(){
+      ball.x = paddle.x + paddle.w/2;
+      ball.y = paddle.y - 10;
+      ball.vx = 0;
+      ball.vy = 0;
+      ball.stuck = true;
+      ball.fire = false;
+    }
+
+    function startGame(){
+      score = 0; lives = 3; level = 1;
+      paddle.w = 100;
+      makeLevel(level);
+      resetBall();
+      updateHUD();
+      running = true;
+      paused = false;
+      active = null;
+      activePowerEl.textContent = '—';
+      loop();
+    }
+
+    function updateHUD(){
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+      levelEl.textContent = level;
+      activePowerEl.textContent = active ? active.type + ' (' + Math.ceil((active.expiresAt - Date.now())/1000) + 's)' : '—';
+    }
+
+    function drawRoundedRect(x,y,w,h,r,color){
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x+r,y);
+      ctx.arcTo(x+w,y,x+w,y+h,r);
+      ctx.arcTo(x+w,y+h,x,y+h,r);
+      ctx.arcTo(x,y+h,x,y,r);
+      ctx.arcTo(x,y,x+w,y,r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      // draw paddle
+      drawRoundedRect(paddle.x,paddle.y,paddle.w,paddle.h,8,'#ffd6e8');
+      ctx.fillStyle = '#ff66b2';
+      ctx.fillRect(paddle.x+6,paddle.y+3,paddle.w-12,6);
+
+      // draw ball
+      ctx.beginPath();
+      ctx.fillStyle = ball.fire ? '#ff9933' : '#ff7aa2';
+      ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+      ctx.fill();
+
+      // draw bricks
+      for(const b of bricks){
+        if(!b.alive) continue;
+        drawRoundedRect(b.x,b.y,b.w,b.h,6,b.color);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(b.x+6,b.y+4,Math.min(30,b.w-12),4);
+        if(b.hits>1){
+          ctx.fillStyle='#ffffff';
+          ctx.font='12px Arial';
+          ctx.fillText(b.hits, b.x + b.w - 18, b.y + 15);
+        }
+      }
+
+      // powerups falling
+      for(const p of powerups){
+        ctx.beginPath();
+        ctx.fillStyle = '#fff';
+        ctx.arc(p.x, p.y, 14, 0, Math.PI*2);
+        ctx.fill();
+        ctx.font = '18px serif';
+        ctx.fillText(p.emoji, p.x - 10, p.y + 6);
+        ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+        ctx.stroke();
+      }
+
+      // particles (cute hearts)
+      for(let i=particles.length-1;i>=0;i--){
+        const p = particles[i];
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.translate(p.x,p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.bezierCurveTo(6, -18, 30, -10, 0, 18);
+        ctx.bezierCurveTo(-30, -10, -6, -18, 0, -6);
+        ctx.fill();
+        ctx.restore();
+        p.y -= p.vy;
+        p.alpha -= 0.02;
+        p.rot += 0.05;
+        if(p.alpha<=0) particles.splice(i,1);
+      }
+    }
+
+    function spawnParticles(x,y,color){
+      for(let i=0;i<8;i++){
+        particles.push({
+          x:x + (Math.random()*20-10),
+          y:y + (Math.random()*20-10),
+          vy: 1 + Math.random()*1.6,
+          alpha: 0.9,
+          rot: Math.random()*2,
+          color: color
+        });
+      }
+    }
+
+    function loop(){
+      if(!running || paused) return;
+      const now = Date.now();
+
+      // move ball
+      if(!ball.stuck){
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+      } else {
+        ball.x = paddle.x + paddle.w/2;
+        ball.y = paddle.y - 10;
+      }
+
+      // move powerups
+      for(let i=powerups.length-1;i>=0;i--){
+        const p = powerups[i];
+        p.y += p.vy;
+        // check paddle pickup
+        if(p.y + 14 > paddle.y && p.x > paddle.x && p.x < paddle.x + paddle.w){
+          // pickup
+          applyPower(p.type);
+          pickupSound.play();
+          createFloatingEmoji(p.emoji, p.x, paddle.y - 20);
+          powerups.splice(i,1);
+          continue;
+        }
+        // remove if off-screen
+        if(p.y - 14 > H) powerups.splice(i,1);
+      }
+
+      // wall collisions
+      if(ball.x - ball.r < 0){ ball.x = ball.r; ball.vx *= -1; hitSound.play();}
+      if(ball.x + ball.r > W){ ball.x = W - ball.r; ball.vx *= -1; hitSound.play();}
+      if(ball.y - ball.r < 0){ ball.y = ball.r; ball.vy *= -1; hitSound.play();}
+
+      // paddle collision
+      if(ball.y + ball.r > paddle.y && ball.y + ball.r < paddle.y + paddle.h && ball.x > paddle.x && ball.x < paddle.x + paddle.w){
+        const relative = (ball.x - (paddle.x + paddle.w/2)) / (paddle.w/2);
+        const speed = Math.sqrt(ball.vx*ball.vx + ball.vy*ball.vy) || baseSpeed;
+        const angle = relative * (Math.PI/3);
+        ball.vx = speed * Math.sin(angle);
+        ball.vy = -Math.abs(speed * Math.cos(angle));
+        hitSound.play();
+      }
+
+      // bottom - lose life
+      if(ball.y - ball.r > H){
+        lives--;
+        updateHUD();
+        if(lives<=0){
+          running = false;
+          gameOverSound.play();
+          setTimeout(()=> showGameOver(), 300);
+        } else {
+          resetBall();
+        }
+      }
+
+      // bricks collision
+      for(const b of bricks){
+        if(!b.alive) continue;
+        if(ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w && ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h){
+          // determine side
+          const prevX = ball.x - ball.vx;
+          const prevY = ball.y - ball.vy;
+          if(prevY + ball.r <= b.y || prevY - ball.r >= b.y + b.h){
+            ball.vy *= -1;
+          } else {
+            ball.vx *= -1;
+          }
+          // if fireball, instant destroy
+          if(ball.fire){
+            b.hits = 0;
+          } else {
+            b.hits--;
+          }
+          if(b.hits<=0){
+            b.alive=false;
+            score += 10;
+            spawnParticles(b.x + b.w/2, b.y + b.h/2, b.color);
+            breakSound.play();
+            // chance to drop powerup (increases with level)
+            const dropChance = Math.min(0.35, 0.18 + level*0.02);
+            if(Math.random() < dropChance){
+              const p = powerTypes[Math.floor(Math.random()*powerTypes.length)];
+              powerups.push({type:p.type, emoji:p.emoji, x: b.x + b.w/2, y: b.y + b.h/2, vy: 1.6 + Math.random()*1.2});
+            }
+          } else {
+            score += 5;
+            hitSound.play();
+          }
+          updateHUD();
+          break;
+        }
+      }
+
+      // check win (level clear)
+      if(bricks.every(b=>!b.alive)){
+        level++;
+        // increase paddle size slightly and make next level harder
+        paddle.w = Math.min(180, paddle.w + 8);
+        makeLevel(level);
+        resetBall();
+        updateHUD();
+      }
+
+      // power-up expiration
+      if(active && active.expiresAt <= now){
+        deactivatePower();
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function applyPower(type){
+      powerSound.play();
+      const now = Date.now();
+      if(type==='expand'){
+        paddle.w = Math.min(240, paddle.w * 1.5);
+        active = {type:'Expand', expiresAt: now + 10000};
+      } else if(type==='slow'){
+        if(!ball.stuck){
+          ball.vx *= 0.6;
+          ball.vy *= 0.6;
+        }
+        active = {type:'Slow', expiresAt: now + 8000};
+      } else if(type==='fire'){
+        ball.fire = true;
+        active = {type:'Fireball', expiresAt: now + 5000};
+      } else if(type==='life'){
+        lives++;
+        active = {type:'ExtraLife', expiresAt: now + 4000};
+      } else if(type==='bonus'){
+        score += 100;
+        active = {type:'Bonus +100', expiresAt: now + 2000};
+      }
+      updateHUD();
+    }
+
+    function deactivatePower(){
+      if(!active) return;
+      if(active.type==='Expand'){
+        paddle.w = Math.max(80, paddle.w / 1.5);
+      } else if(active.type==='Slow'){
+        // no direct revert; future launches use baseSpeed
+      } else if(active.type==='Fireball'){
+        ball.fire = false;
+      }
+      active = null;
+      updateHUD();
+    }
+
+    function createFloatingEmoji(emoji, x, y){
+      const wrap = document.querySelector('.game-wrap');
+      const span = document.createElement('div');
+      span.className = 'pickup-emoji';
+      span.style.left = (wrap.getBoundingClientRect().left + x - 12) + 'px';
+      span.style.top = (wrap.getBoundingClientRect().top + y - 20) + 'px';
+      span.textContent = emoji;
+      document.body.appendChild(span);
+      setTimeout(()=> span.remove(), 900);
+    }
+
+    // mouse controls
+    canvas.addEventListener('mousemove',(e)=>{
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      paddle.x = Math.max(0, Math.min(W - paddle.w, mx - paddle.w/2));
+    });
+
+    // touch controls
+    canvas.addEventListener('touchmove',(e)=>{
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.touches[0].clientX - rect.left;
+      paddle.x = Math.max(0, Math.min(W - paddle.w, mx - paddle.w/2));
+    }, {passive:true});
+
+    // launch ball on click/tap
+    canvas.addEventListener('click', ()=>{
+      if(!running) return;
+      if(ball.stuck){
+        const speed = baseSpeed + level*0.6;
+        const angle = (Math.random()*Math.PI/2) + Math.PI/4;
+        ball.vx = speed * Math.cos(angle);
+        ball.vy = -Math.abs(speed * Math.sin(angle));
+        ball.stuck = false;
+      }
+    });
+
+    // buttons
+    startBtn.addEventListener('click', ()=> {
+      if(!running) startGame();
+      else { level = 1; startGame(); }
+    });
+
+    pauseBtn.addEventListener('click', ()=>{
+      if(!running) return;
+      paused = !paused;
+      if(!paused) loop();
+      pauseBtn.textContent = paused? '▶️ ต่อเกม':'⏸️ หยุดชั่วคราว';
+    });
+
+    restartBtn.addEventListener('click', ()=>{
+      startGame();
+    });
+
+    function showGameOver(){
+      updateHUD();
+      setTimeout(()=> {
+        if(confirm(`🎆 Game Over! คะแนนของคุณ: ${score}\nต้องการเล่นอีกครั้งหรือไม่?`)){
+          startGame();
+        }
+      },100);
+    }
+
+    // initial soft start
+    makeLevel(level);
+    updateHUD();
+    draw();
+
+    // keyboard - left/right
+    window.addEventListener('keydown',(e)=>{
+      if(e.key==='ArrowLeft'){ paddle.x = Math.max(0,paddle.x-30); }
+      if(e.key==='ArrowRight'){ paddle.x = Math.min(W-paddle.w,paddle.x+30); }
+      if(e.key===' '){
+        if(!running) startGame();
+        else if(ball.stuck){
+          const speed = baseSpeed + level*0.6;
+          ball.vx = speed * Math.cos(Math.PI/4);
+          ball.vy = -Math.abs(speed * Math.sin(Math.PI/4));
+          ball.stuck = false;
+        }
+      }
+    });
+  </script>
+</body>
+</html>
